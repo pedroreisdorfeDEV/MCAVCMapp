@@ -8,7 +8,6 @@ import '../../features/home/presentation/central_page.dart';
 import '../../features/home/presentation/guest_home_page.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authControllerProvider);
   return GoRouter(
     initialLocation: '/',
     routes: [
@@ -28,18 +27,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
     redirect: (context, state) {
+      final auth = ref.read(authControllerProvider);
+
       if (!auth.initialized) return null;
-      final isGuestRoute =
-          state.fullPath == '/' ||
-          state.fullPath == '/login' ||
-          state.fullPath == '/register';
+
       if (!auth.isLoggedIn &&
           (state.fullPath == '/central' || state.fullPath == '/update')) {
         return '/';
       }
-      if (auth.isLoggedIn && isGuestRoute) {
-        return '/central';
-      }
+
       return null;
     },
   );

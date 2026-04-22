@@ -47,27 +47,38 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<bool> login({required String usuario, required String senha}) async {
     try {
-      state = state.copyWith(loading: true, clearError: true);
-      final result = await _api.login(LoginDto(usuario: usuario, senha: senha));
-      await _tokenStorage.saveToken(result.token);
+      await _tokenStorage.clearToken();
       state = state.copyWith(
-        loading: false,
-        token: result.token,
-        user: result.usuario,
+        initialized: true,
+        clearSession: true,
+        clearError: true,
       );
+
+      final result = await _api.login(LoginDto(usuario: usuario, senha: senha));
+
+      if (result.token.isEmpty) {
+        state = state.copyWith(error: 'Token invalido recebido do servidor');
+        return false;
+      }
+
+      await _tokenStorage.saveToken(result.token);
+
+      state = state.copyWith(token: result.token, user: result.usuario);
       return true;
     } on DioException catch (e) {
-      state = state.copyWith(loading: false, error: _readApiError(e));
+      state = state.copyWith(error: _readApiError(e));
       return false;
-    } on Exception catch (_) {
-      state = state.copyWith(loading: false, error: 'erro ao efetuar login');
+    } on Exception catch (e) {
+      state = state.copyWith(
+        error: e.toString().replaceFirst('Exception: ', ''),
+      );
       return false;
     }
   }
 
   Future<bool> register(RegisterDto dto) async {
     try {
-      state = state.copyWith(loading: true, clearError: true); 
+      state = state.copyWith(loading: true, clearError: true);
       await _api.register(dto);
       state = state.copyWith(loading: false);
       return true;
@@ -84,7 +95,7 @@ class AuthController extends StateNotifier<AuthState> {
     final token = state.token;
     final userId = state.user?.userId;
     if (token == null || userId == null || userId.isEmpty) {
-      state = state.copyWith(error: 'sessão inválida para atualizar cadastro');
+      state = state.copyWith(error: 'sessao invalida para atualizar cadastro');
       return false;
     }
 
@@ -137,10 +148,10 @@ class AuthController extends StateNotifier<AuthState> {
       return (data['message'] ??
               data['erro'] ??
               data['error'] ??
-              'falha na operação')
+              'falha na operacao')
           .toString();
     }
     if (data is String && data.isNotEmpty) return data;
-    return 'falha na operação';
+    return 'falha na operacao';
   }
 }

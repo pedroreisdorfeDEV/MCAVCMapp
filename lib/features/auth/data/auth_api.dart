@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,20 +22,80 @@ class AuthApi {
   final Dio _dio;
 
   Future<UsuarioLogadoDto> login(LoginDto dto) async {
-    final response = await http
-        .post(
-          Uri.parse('$routeApi/Auth/login'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(dto.toJson()),
-        )
-        .timeout(const Duration(seconds: 30));
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$routeApi/Auth/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(dto.toJson()),
+          )
+          .timeout(const Duration(seconds: 30));
 
-    if (response.statusCode == 200) {
-      final dynamic responseJson = json.decode(response.body);
-      return UsuarioLogadoDto.fromJson(responseJson);
-    } else {
-      throw Exception('Erro: ${response.statusCode} - ${response.body}');
+      if (response.statusCode == 200) {
+        final dynamic responseJson = json.decode(response.body);
+        return UsuarioLogadoDto.fromJson(responseJson);
+      }
+
+      throw AuthApiException(
+        _buildLoginErrorMessage(response.statusCode, response.body),
+      );
+    } on TimeoutException {
+      throw const AuthApiException(
+        'Tempo limite excedido ao tentar fazer login. Tente novamente.',
+      );
+    } on SocketException {
+      throw const AuthApiException(
+        'Nao foi possivel conectar ao servidor. Verifique sua internet e tente novamente.',
+      );
+    } on FormatException {
+      throw const AuthApiException(
+        'Resposta invalida do servidor ao tentar fazer login.',
+      );
     }
+  }
+
+  String _buildLoginErrorMessage(int statusCode, String responseBody) {
+    final apiMessage = _extractMessage(responseBody);
+
+    if (apiMessage != null && apiMessage.isNotEmpty) {
+      return 'Erro ao efetuar login: $apiMessage';
+    }
+
+    return 'Erro ao efetuar login (codigo $statusCode).';
+  }
+
+  String? _extractMessage(String responseBody) {
+    final body = responseBody.trim();
+    if (body.isEmpty) return null;
+
+    try {
+      final dynamic decoded = json.decode(body);
+
+      if (decoded is Map<String, dynamic>) {
+        final message =
+            decoded['message'] ??
+            decoded['erro'] ??
+            decoded['error'] ??
+            decoded['title'] ??
+            decoded['detail'];
+
+        if (message != null && message.toString().trim().isNotEmpty) {
+          return message.toString().trim();
+        }
+      }
+
+      if (decoded is List && decoded.isNotEmpty) {
+        return decoded.first.toString().trim();
+      }
+
+      if (decoded is String && decoded.trim().isNotEmpty) {
+        return decoded.trim();
+      }
+    } catch (_) {
+      return body;
+    }
+
+    return body;
   }
 
   Future<void> register(RegisterDto dto) async {
@@ -74,4 +136,13 @@ class AuthApi {
     }
     return false;
   }
+}
+
+class AuthApiException implements Exception {
+  const AuthApiException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

@@ -25,12 +25,12 @@ class GuestHomePage extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: () => context.push('/login'),
+              onPressed: () => context.go('/login'),
               child: const Text('Logar'),
             ),
             const SizedBox(height: 10),
             OutlinedButton(
-              onPressed: () => context.push('/register'),
+              onPressed: () => context.go('/register'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 52),
               ),

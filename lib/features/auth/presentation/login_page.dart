@@ -17,6 +17,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _usuarioController = TextEditingController();
   final _senhaController = TextEditingController();
 
+  bool _mostrarSenha = false;
+  bool _isSubmitting = false;
+
   @override
   void dispose() {
     _usuarioController.dispose();
@@ -30,39 +33,75 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Login')),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _usuarioController,
-                decoration: const InputDecoration(labelText: 'Usuário ou CPF'),
-                validator: Validators.requiredField,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _senhaController,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Senha'),
-                validator: Validators.requiredField,
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: authState.loading ? null : _login,
-                child: const Text('Entrar'),
-              ),
-              if ((authState.error ?? '').isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  authState.error!,
-                  style: const TextStyle(color: Colors.red),
+      body: Stack(
+        children: [
+          AbsorbPointer(
+            absorbing: _isSubmitting,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _usuarioController,
+                      decoration: const InputDecoration(
+                        labelText: 'Usuario ou CPF',
+                      ),
+                      validator: Validators.requiredField,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _senhaController,
+                      obscureText: !_mostrarSenha,
+                      decoration: InputDecoration(
+                        labelText: 'Senha',
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _mostrarSenha
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _mostrarSenha = !_mostrarSenha;
+                            });
+                          },
+                        ),
+                      ),
+                      validator: Validators.requiredField,
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: _isSubmitting ? null : _login,
+                      child: const Text('Entrar'),
+                    ),
+                    if (authState.error != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.red.shade200),
+                        ),
+                        child: Text(
+                          authState.error!,
+                          style: TextStyle(color: Colors.red.shade900),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
-        ),
+          if (_isSubmitting) ...[
+            const ModalBarrier(dismissible: false, color: Colors.black38),
+            const Center(child: CircularProgressIndicator()),
+          ],
+        ],
       ),
     );
   }
@@ -70,18 +109,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // showDialog(
-    //   context: context,
-    //   barrierDismissible: false,
-    //   builder: (_) => const Center(
-    //     child: Card(
-    //       child: Padding(
-    //         padding: EdgeInsets.all(24),
-    //         child: CircularProgressIndicator(),
-    //       ),
-    //     ),
-    //   ),
-    // );
+    setState(() {
+      _isSubmitting = true;
+    });
 
     final ok = await ref
         .read(authControllerProvider.notifier)
@@ -91,26 +121,32 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
 
     if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(); // fecha loading
+
+    setState(() {
+      _isSubmitting = false;
+    });
 
     if (ok) {
       context.go('/central');
-    } else {
-      final msg =
-          ref.read(authControllerProvider).error ?? 'Erro ao efetuar login';
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Erro'),
-          content: Text(msg),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
+      return;
     }
+
+    final msg =
+        ref.read(authControllerProvider).error ??
+        'Erro ao efetuar login. Tente novamente.';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Erro ao entrar'),
+        content: Text(msg),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 }
